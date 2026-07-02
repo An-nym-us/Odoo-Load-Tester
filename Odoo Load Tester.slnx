@@ -1,0 +1,7 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="Odoo Load Tester.vcxproj" Id="65a049d5-e8e3-482e-93de-75f3a69d5687" />
+</Solution>
