@@ -10,7 +10,7 @@ class TokenBucket
 {
 public:
 	TokenBucket(double Rate, double Capacity) :
-		Rate(Rate), Capacity(Capacity) 
+		Rate(Rate), Capacity(Capacity), Tokens(Capacity)
 	{
 		LastRefill = chrono::steady_clock::now();
 	};
@@ -105,7 +105,7 @@ private:
 		if (!Ramping) return;
 
 		const double ElaspedSeconds = chrono::duration<double>(chrono::steady_clock::now() - RampStartTime).count();
-		
+
 		if (ElaspedSeconds >= RampDuractionSeconds)
 		{
 			Rate = RampTargetRate;
@@ -113,13 +113,10 @@ private:
 			return;
 		}
 
-		 double T = 0;
-		 if (!RampDuractionSeconds) // ensure safe divide
-		 {
-			 T = (RampDuractionSeconds > 0.0) ? (ElaspedSeconds / RampDuractionSeconds) : 1.0;
-		 }
-		 Rate = RampStartRate + (RampTargetRate - RampStartRate) * T;
-		 
+		// Guaranteed safe: StartRampUp only sets Ramping=true when RampSeconds > 0,
+		// and we already returned above if ElaspedSeconds >= RampDuractionSeconds.
+		double T = ElaspedSeconds / RampDuractionSeconds;
+		Rate = RampStartRate + (RampTargetRate - RampStartRate) * T;
 	}
 
 
@@ -127,8 +124,8 @@ private:
 	void Refill()
 	{
 		auto now = chrono::steady_clock::now();
-		auto Elasped = now - LastRefill;
+		double ElaspedSeconds = chrono::duration<double>(now - LastRefill).count();
 		LastRefill = now;
-		Tokens = min(Capacity, Tokens + Elasped.count() * Rate);
+		Tokens = min(Capacity, Tokens + ElaspedSeconds * Rate);
 	}
 };
