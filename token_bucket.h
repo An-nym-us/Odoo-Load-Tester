@@ -15,38 +15,70 @@ public:
 		LastRefill = chrono::steady_clock::now();
 	};
 
-	void SetRate(double NewRate, double NewCapacity = 0)
+	// Instantly changes the rate/capacity (no ramping). Cancels any in-progress ramp.
+	void SetRate(double NewRate, double NewCapacity = -1.0)
 	{
+		lock_guard<mutex> Lock(Mutex);
+		Refill();
 		Rate = max(NewRate, 0.0001);
-		if (Capacity != 0 )
+		if (NewCapacity >= 0.0)
 		{
 			Capacity = NewCapacity;
+			Tokens = min(Tokens, Capacity);
+		}
+		Ramping = false;
+	}
+
+	double CurrentRate()
+	{
+		lock_guard<mutex> Lock(Mutex);
+		UpdateRampRate();
+		return Rate;
+	}
+	// Begins a linear ramp of Rate from its current value up to TargetRate,
+	// over RampSeconds. Call once at the start of a run. If RampSeconds <= 0,
+	// jumps straight to TargetRate.
+	void StartRampUp(double TargetRate, double RampSeconds)
+	{
+		lock_guard<mutex> Lock(Mutex);
+		Refill();
+
+		RampStartRate = Rate;
+		RampTargetRate = max(TargetRate, 0.0001);
+		RampDuractionSeconds = RampSeconds;
+		RampStartTime = chrono::steady_clock::now();
+
+		if (RampSeconds <= 0.0)
+		{
+			Rate = RampTargetRate;
+			Ramping = false;
+		}
+		else
+		{
+			Ramping = true;
 		}
 	}
 
+	// Blocks the calling thread until a single token is available.
 	void Acquire()
 	{
 		while (true)
 		{
-			Mutex.lock();
-			Refill();
-			if (Tokens >= 1)
+			double Wait = 0.0;
 			{
-				Tokens -= 1;
-				return;
-			}
+				lock_guard<mutex> Lock(Mutex);
+				UpdateRampRate();
+				Refill();
 
-			double Deficit = 1 - Tokens;
-			double Wait = 0;
-			if (Rate != 0)
-			{
-				Wait = Deficit / Rate;
+				if (Tokens >= 1.0)
+				{
+					Tokens -= 1.0;
+					return;
+				}
+
+				double Deficit = 1.0 - Tokens;
+				Wait = (Rate > 0.0) ? (Deficit / Rate) : 0.05;
 			}
-			else
-			{
-				Wait = 0;
-			}
-			Mutex.unlock();
 			this_thread::sleep_for(chrono::duration<double>(min(Wait, 0.05)));
 		}
 	}
@@ -57,6 +89,40 @@ private:
 	double Tokens;
 	chrono::steady_clock::time_point LastRefill;
 	mutex Mutex;
+
+
+	// RampUp
+
+	bool Ramping = false;
+	double RampStartRate = 0.0;
+	double RampTargetRate = 0.0;
+	double RampDuractionSeconds = 0.0;
+	chrono::steady_clock::time_point RampStartTime;
+
+
+	void UpdateRampRate()
+	{
+		if (!Ramping) return;
+
+		const double ElaspedSeconds = chrono::duration<double>(chrono::steady_clock::now() - RampStartTime).count();
+		
+		if (ElaspedSeconds >= RampDuractionSeconds)
+		{
+			Rate = RampTargetRate;
+			Ramping = false;
+			return;
+		}
+
+		 double T = 0;
+		 if (!RampDuractionSeconds) // ensure safe divide
+		 {
+			 T = (RampDuractionSeconds > 0.0) ? (ElaspedSeconds / RampDuractionSeconds) : 1.0;
+		 }
+		 Rate = RampStartRate + (RampTargetRate - RampStartRate) * T;
+		 
+	}
+
+
 
 	void Refill()
 	{
