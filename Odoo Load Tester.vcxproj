@@ -144,6 +144,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="http_client.h" />
+    <ClInclude Include="requests.h" />
     <ClInclude Include="request_schedule.h" />
     <ClInclude Include="token_bucket.h" />
   </ItemGroup>

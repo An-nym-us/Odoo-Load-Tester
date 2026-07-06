@@ -46,7 +46,7 @@ class HttpClient
 public:
 	HttpClient(const wstring& Host, INTERNET_PORT port, bool UseSSL, int ConnectionTimeout_ms = 5000, int IO_Timeout_ms = 15000)
 		:	Host(Host), 
-			Port(Port), 
+			Port(port), 
 			UseSSL(UseSSL), 
 			ConnectionTimeout_ms(ConnectionTimeout_ms), 
 			IO_Timeout_ms(IO_Timeout_ms) {
@@ -71,8 +71,7 @@ public:
 	}
 
 	// Extra headers as raw "Key: Value\r\n" lines (optional)
-	HttpResult Post(const wstring& Path, const string& JSONBody,
-		const wstring& ExtraHeaders = L"") {
+	HttpResult Post(const wstring& Path, const string& JSONBody,	const wstring& ExtraHeaders = L"") {
 		return Request(L"POST", Path, &JSONBody, ExtraHeaders);
 	}
 

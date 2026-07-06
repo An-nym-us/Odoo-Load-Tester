@@ -65,15 +65,12 @@ void StartRealTimeRPS(StatsCollector* Stats, const LoadTesterConfig Config, std:
 			bar.append(filled, '=');
 			bar.append(barWidth - filled, ' ');
 
-			// Print everything on one line
-			cout << "Target RPS: " << Config.TargetRPS << endl;
-			cout << "Ramp-up (sec): " << Config.RampUp_s << endl;
-			cout << "Thread/workers: " << Config.Threads << endl;
+
 			cout
 				<< "\r[" << bar << "] "
 				<< std::setw(6) << (int)(pct * 100) << "%  "
 				<< "RPS: " << std::setw(6) << (int)RPS << "  "
-				<< "Time left: " << std::setw(6) << (int)remaining << "s"
+				<< "Time left: " << std::setw(4) << (int)remaining << "s"
 				<< std::flush;
 
 			if (remaining <= 0)
@@ -82,7 +79,13 @@ void StartRealTimeRPS(StatsCollector* Stats, const LoadTesterConfig Config, std:
 		}).detach();
 }
 
-
+void HeaderDisplay(LoadTesterConfig Config)
+{
+	// Print everything on one line
+	cout << "Target RPS: " << Config.TargetRPS << endl;
+	cout << "Ramp-up (sec): " << Config.RampUp_s << endl;
+	cout << "Thread/workers: " << Config.Threads << endl;
+}
 class LoadTester
 {
 public:
@@ -162,7 +165,7 @@ private:
 
 // Performs an Odoo JSON-RPC login and returns the session cookie header line
 // (e.g. L"Cookie: session_id=xxx\r\n"), or empty wstring on failure.
-static wstring LoginAndGetSessionCookie(HttpClient& Client, const string& Db, const string& Username, const string& Password)
+static string LoginAndGetSessionCookie(HttpClient& Client, const string& Db, const string& Username, const string& Password)
 {
 	json Payload = {
 		{"jsonrpc", "2.0"},
@@ -179,7 +182,6 @@ static wstring LoginAndGetSessionCookie(HttpClient& Client, const string& Db, co
 	if (!Result.Success)
 	{
 		std::cout << "Login Error: " << Result.Error << "\n";
-		return L"";
 	}
 
 	// NOTE: WinHTTP normally auto-attaches cookies via WINHTTP_OPTION_... /
@@ -195,75 +197,58 @@ static wstring LoginAndGetSessionCookie(HttpClient& Client, const string& Db, co
 	// route through RequestEntry to embed whatever auth they need themselves
 	// (e.g. an API key header, or db/login/password directly in each RPC
 	// payload where the endpoint supports it).
-	return L"";
+	return Result.Body;
 }
+
+
 
 int main()
 {
-	std::wstring Host = L"scalableodooinstances.duckdns.org";
+	//std::wstring Host = L"nodeuat.odoo.com";
+	//std::string Db = "qoc-innovations-node-uat-34531374";
+
 	INTERNET_PORT Port = 443;
 	bool UseSSL = true;
 
 	std::string Db = "odooV19";
+	std::wstring Host = L"scalableodooinstances.duckdns.org";
+
 	std::string Username = "admin";
 	std::string Password = "admin";
-
+	int uid = 0;
 	// One-off login just to confirm credentials work / measure baseline latency.
 	{
 		HttpClient ProbeClient(Host, Port, UseSSL);
-		LoginAndGetSessionCookie(ProbeClient, Db, Username, Password);
+
+		//json result =  json::parse(LoginAndGetSessionCookie(ProbeClient, Db, Username, Password));
+		//uid = result["result"]["uid"];
+		uid = 2;
+		
 	}
 
+	if (!uid)
+	{
+		cout << "Failed to retrieve UID" << endl;
+		return -1;
+	}
 	// ---- Define the weighted pool of requests the load test will fire ----
 	// Add as many RequestEntry as you like; Weight is relative (need not sum to 100).
-	vector<RequestEntry> Entries;
 
-	Entries.push_back(RequestEntry{
-		"authenticate",
-		1.0, // weight
-		[Db, Username, Password](HttpClient& Client) -> HttpResult
-		{
-			json Payload = {
-				{"jsonrpc", "2.0"},
-				{"params", {
-					{"db", Db},
-					{"login", Username},
-					{"password", Password}
-				}}
-			};
-			return Client.Post(L"/web/session/authenticate", Payload.dump());
-		}
-		});
 
-	Entries.push_back(RequestEntry{
-		"read_res_partner",
-		3.0, // weight - fires 3x as often as "authenticate"
-		[](HttpClient& Client) -> HttpResult
-		{
-			json Payload = {
-				{"jsonrpc", "2.0"},
-				{"method", "call"},
-				{"params", {
-					{"model", "res.partner"},
-					{"method", "search_read"},
-					{"args", json::array({ json::array(), json::array({"id", "name"}) })},
-					{"kwargs", { {"limit", 10} }}
-				}}
-			};
-			return Client.Post(L"/web/dataset/call_kw", Payload.dump());
-		}
-		});
 
 	LoadTesterConfig Config;
-	Config.TargetRPS = 20.0;
+	Config.TargetRPS = 2000.0;
 	Config.StartRPS = 1.0;
 	Config.RampUp_s = 10.0;
-	Config.Duration_s = 60.0;
+	Config.Duration_s = 100.0;
 	Config.Burst_Capacity = 10.0;
-	Config.Threads = 8;
+	Config.Threads = 10;
+
+	const auto Entries = AvailableRequests(Db, uid, Password, Host);
 
 	RequestSchedule Schedule(Entries);
 	StatsCollector Stats(Entries);
+	HeaderDisplay(Config);
 	StartRealTimeRPS(&Stats, Config, chrono::steady_clock::now());
 
 

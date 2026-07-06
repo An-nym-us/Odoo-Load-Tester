@@ -2,24 +2,28 @@
 #include <string>
 #include <vector>
 #include <map>
-#include <functional>
-#include <numeric>
 #include <atomic>
 #include <mutex>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include "json.h"
 #include "http_client.h"
-
+#include "requests.h"
 using namespace std;
+using json = nlohmann::json;
 
-struct RequestEntry
+
+
+
+static void LaszyAppendLog(string Line)
 {
-	string Name;
-	double Weight;
-	function < HttpResult(HttpClient&)> Fn;
-};
+
+	const char* path = "logtest.txt";
+	std::ofstream out(path, std::ios::app);
+	out << Line << "\n";
+}
 
 class RequestSchedule
 {
@@ -141,6 +145,29 @@ public:
 		lock_guard<mutex> Lock(S.LatenciesMutex);
 		S.Latencies_ms.push_back(Result.Latency_ms);
 
+		if (!Result.Success)
+		{
+			LaszyAppendLog(Result.Body);
+		}
+		else
+		{
+			try
+			{
+				// Convert the string response body into a JSON object
+				const json payload = json::parse(Result.Body);
+
+				// Check if Odoo returned an error, or if the expected "result" is missing
+				if (payload.contains("error") || !payload.contains("result"))
+				{
+					S.Failures.fetch_add(1, memory_order_relaxed);
+				}
+			}
+			catch (const json::parse_error& e)
+			{
+				// If the response wasn't even valid JSON, count it as a failure
+				S.Failures.fetch_add(1, memory_order_relaxed);
+			}
+		}
 
 	}
 
