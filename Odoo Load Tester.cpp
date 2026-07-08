@@ -237,12 +237,12 @@ int main()
 
 
 	LoadTesterConfig Config;
-	Config.TargetRPS = 2000.0;
-	Config.StartRPS = 1.0;
-	Config.RampUp_s = 10.0;
-	Config.Duration_s = 100.0;
-	Config.Burst_Capacity = 10.0;
-	Config.Threads = 10;
+	Config.TargetRPS = 200.0;
+	Config.StartRPS = 10.0;
+	Config.RampUp_s = 100.0;
+	Config.Duration_s = 1000.0;
+	Config.Burst_Capacity = 25.0;
+	Config.Threads = 400;
 
 	const auto Entries = AvailableRequests(Db, uid, Password, Host);
 
